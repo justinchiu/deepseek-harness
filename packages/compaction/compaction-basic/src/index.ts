@@ -149,6 +149,7 @@ export class BasicCompactionEngine extends CompactionEngine {
     maxOverflowRetries: maxOverflowRetriesSchema,
     modelPolicies: z.array(modelPolicy),
     auto: z.boolean(),
+    pinFirstUserMessage: z.boolean(),
   })
 
   /** Resolved and validated compaction configuration. */
@@ -332,7 +333,7 @@ export class BasicCompactionEngine extends CompactionEngine {
       case 'context-overflow': {
         this.ctx.get('toolResultPruner')?.pruneSession(agent.session)
         const measurement = this.ctx.tokenMeter.measure(agent.session)
-        const range = selectCompactableRange(agent.session, measurement, 0)
+        const range = selectCompactableRange(agent.session, measurement, 0, this.config.pinFirstUserMessage)
         if (range === null) return null
         return this.compactRegion(range.start, range.end, agent, signal)
       }
@@ -381,7 +382,7 @@ export class BasicCompactionEngine extends CompactionEngine {
 
     let result: CompactionResult | null = null
     for (let attempt = 0; attempt <= spec.compactionRetries; attempt += 1) {
-      const range = selectCompactableRange(agent.session, measurement, spec.retainTokens)
+      const range = selectCompactableRange(agent.session, measurement, spec.retainTokens, this.config.pinFirstUserMessage)
       if (range === null) {
         if (result === null && !requireBelowThreshold) return null
         throw new Error(
@@ -449,6 +450,7 @@ export class BasicCompactionEngine extends CompactionEngine {
             agent.session,
             this.ctx.tokenMeter.measure(agent.session),
             0,
+            this.config.pinFirstUserMessage,
           )
           if (range === null) return null
           return await compactSurfaceRegion(

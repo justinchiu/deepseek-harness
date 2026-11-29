@@ -322,6 +322,7 @@ describe('compact configuration and defaults', () => {
       maxOverflowRetries: 1,
       modelPolicies: [],
       auto: true,
+      pinFirstUserMessage: false,
     })
     expect(Object.isFrozen(resolved)).toBe(true)
   })
@@ -780,6 +781,23 @@ describe('pressure measurement and retention', () => {
     })
     expect(compact.calls[0]!.input.messages[0]).toEqual(session.deriveMessages()[0])
     expect(compact.calls[0]!.input.messages.filter(message => message.role === 'system')).toHaveLength(1)
+  })
+
+  it('keeps the first user message out of every range when it is pinned', async () => {
+    const ctx = createContext()
+    const compact = service({ ...compactConfig, pinFirstUserMessage: true }, ctx)
+    const session = conversation(4, undefined, 'SYSTEM HEAD')
+    const [head, firstUser, afterFirstUser] = session.surface.nodes
+    const prompt = session.deriveMessages()[1]
+
+    const range = selectCompactableRange(session, ctx.tokenMeter.measure(session), compactConfig.retainTokens!, true)
+    expect(range?.start).toBe(afterFirstUser)
+
+    const result = await compactIfNeeded(compact, session)
+    expect(result).not.toBeNull()
+    expect(result?.shadowedSeqs).not.toContain(firstUser)
+    expect(session.surface.nodes.slice(0, 2)).toEqual([head, firstUser])
+    expect(session.deriveMessages()[1]).toEqual(prompt)
   })
 
   it('declines when only the system head precedes the retained tail', () => {

@@ -112,12 +112,14 @@ function systemHead(session: Session, headSeq: SessionSeq): SessionEvent<'system
  * @param session - session supplying authoritative current surface positions.
  * @param measurement - unified pressure and surface measurement from the conversation meter.
  * @param retainTokens - minimum recent tail budget retained verbatim.
+ * @param pinFirstUserMessage - start after the session's first user message, which then stays verbatim.
  * @returns the inclusive positional seq range to compact, or `null`.
  */
 export function selectCompactableRange(
   session: Session,
   measurement: TokenMeasurement,
   retainTokens: number,
+  pinFirstUserMessage = false,
 ): { start: SessionSeq; end: SessionSeq } | null {
   const pricedNodes = measurement.nodes
   if (pricedNodes.length === 0) return null
@@ -128,7 +130,13 @@ export function selectCompactableRange(
     throw new Error('compaction: token-meter surface does not match the current session surface')
   }
   // oxlint-disable-next-line typescript/no-non-null-assertion
-  const firstIdx = systemHead(session, surfaceNodes[0]!) === undefined ? 0 : 1
+  const afterSystem = systemHead(session, surfaceNodes[0]!) === undefined ? 0 : 1
+  // The first user message is the task as its author worded it. Once pinned it is
+  // always the node here: every later checkpoint lands after it.
+  const pinned = pinFirstUserMessage && afterSystem < surfaceNodes.length
+    // oxlint-disable-next-line typescript/no-non-null-assertion, typescript/no-deprecated
+    && session.eventAt(surfaceNodes[afterSystem]!)?.type === 'user/message'
+  const firstIdx = pinned ? afterSystem + 1 : afterSystem
 
   let accumulated = 0
   let keepFromIdx = pricedNodes.length

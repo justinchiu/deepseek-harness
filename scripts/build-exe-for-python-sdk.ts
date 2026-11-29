@@ -492,7 +492,8 @@ class SingleExeBuild {
     if (this.cli.dryRun) console.log(`build-exe-for-python-sdk: [dry-run] keep only node-pty prebuilds ${selected}`)
     else {
       const source = join(packageDirectory, 'prebuilds', selected)
-      if (existsSync(source)) await cp(source, join(prebuilds, selected), { recursive: true })
+      // Local build only: pnpm hard-links the staged copy to the same inode, which cp refuses.
+      if (existsSync(source) && !existsSync(join(prebuilds, selected, 'pty.node'))) await cp(source, join(prebuilds, selected), { recursive: true })
       for (const entry of await readdir(prebuilds, { withFileTypes: true })) {
         if (entry.isDirectory() && entry.name !== selected) await rm(join(prebuilds, entry.name), { recursive: true, force: true })
       }
